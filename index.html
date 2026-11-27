@@ -1,0 +1,1691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>For You, Sangita</title>
+
+  <!-- Calligraphy Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background-color: #000000;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      background: radial-gradient(circle at 50% 56%, #0b0904 0%, #030302 48%, #000000 100%);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    .dedication {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + clamp(20px, 5vh, 52px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      width: 92%;
+      text-align: center;
+      pointer-events: none;
+      user-select: none;
+      font-family: 'Great Vibes', cursive;
+      font-weight: 400;
+      font-size: clamp(2.55rem, 8.2vw, 4.5rem);
+      letter-spacing: 0.03em;
+      line-height: 1.15;
+      color: #fbf3de;
+      text-shadow:
+        0 0 22px rgba(255, 206, 84, 0.30),
+        0 0 54px rgba(255, 168, 36, 0.14);
+      opacity: 0;
+      animation: titleFadeIn 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.25s forwards;
+    }
+
+    @keyframes titleFadeIn {
+      from {
+        opacity: 0;
+        transform: translateX(-50%) translateY(-10px);
+      }
+      to {
+        opacity: 0.96;
+        transform: translateX(-50%) translateY(0);
+      }
+    }
+
+    /* Whisper-minimal audio toggle */
+    .audio-btn {
+      position: fixed;
+      right: calc(env(safe-area-inset-right, 0px) + 20px);
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+      z-index: 20;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(251, 243, 222, 0.16);
+      background: rgba(12, 10, 6, 0.45);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: rgba(251, 243, 222, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.3s ease, color 0.3s ease, opacity 0.3s ease, transform 0.25s ease;
+      opacity: 0.58;
+      outline: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    .audio-btn:hover,
+    .audio-btn:active {
+      opacity: 0.95;
+      border-color: rgba(255, 212, 92, 0.45);
+      color: #fde8a8;
+      transform: scale(1.05);
+    }
+
+    .audio-btn.is-playing {
+      opacity: 0.44;
+      border-color: rgba(255, 212, 92, 0.28);
+    }
+
+    .audio-btn svg {
+      width: 17px;
+      height: 17px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .audio-btn .icon-on { display: none; }
+    .audio-btn .icon-off { display: block; }
+    .audio-btn.is-playing .icon-on { display: block; }
+    .audio-btn.is-playing .icon-off { display: none; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <h1 class="dedication">For You, Sangita</h1>
+
+  <button class="audio-btn" id="audioToggle" aria-label="Toggle soft music" title="Toggle soft music">
+    <svg class="icon-off" viewBox="0 0 24 24">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <line x1="22" y1="9" x2="16" y2="15"></line>
+      <line x1="16" y1="9" x2="22" y2="15"></line>
+    </svg>
+    <svg class="icon-on" viewBox="0 0 24 24">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+    </svg>
+  </button>
+
+  <!-- Three.js via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =========================================================================
+         1. DETERMINISTIC SEEDED PRNG & UTILITIES
+         ========================================================================= */
+      function createRng(seed) {
+        let s = seed >>> 0;
+        return function () {
+          s = (s + 0x6d2b79f5) >>> 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const rng = createRng(20261128);
+      const rand = (min, max) => min + rng() * (max - min);
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const smoothstep = (e0, e1, x) => {
+        const t = clamp((x - e0) / (e1 - e0), 0, 1);
+        return t * t * (3 - 2 * t);
+      };
+
+      function lerpRGB(c1, c2, t) {
+        return [
+          lerp(c1[0], c2[0], t),
+          lerp(c1[1], c2[1], t),
+          lerp(c1[2], c2[2], t)
+        ];
+      }
+
+      const isCompactMobile = window.innerWidth < 768 || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+
+      /* =========================================================================
+         2. THREE.JS SCENE, CAMERA & RENDERER
+         ========================================================================= */
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(
+        40,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        100
+      );
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setClearColor(0x000000, 0);
+      container.appendChild(renderer.domElement);
+
+      const bouquetGroup = new THREE.Group();
+      bouquetGroup.position.set(0, -0.38, 0);
+      scene.add(bouquetGroup);
+
+      /* =========================================================================
+         3. BOTANICAL POINT-CLOUD & POINT-LINES ACCUMULATORS
+         ========================================================================= */
+      const ptPos = [];
+      const ptCol = [];
+      const ptSize = [];
+      const ptPhase = [];
+
+      const glowPos = [];
+      const glowCol = [];
+      const glowSize = [];
+      const glowPhase = [];
+
+      const lnPos = [];
+      const lnCol = [];
+      const lnAlpha = [];
+      const lnPhase = [];
+
+      const wispAnchors = [];
+
+      function pushPoint(x, y, z, r, g, b, size, phase) {
+        ptPos.push(x, y, z);
+        ptCol.push(clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1));
+        ptSize.push(size);
+        ptPhase.push(phase);
+      }
+
+      function pushGlow(x, y, z, r, g, b, size, phase) {
+        glowPos.push(x, y, z);
+        glowCol.push(clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1));
+        glowSize.push(size);
+        glowPhase.push(phase);
+      }
+
+      function pushLine(x1, y1, z1, x2, y2, z2, r1, g1, b1, r2, g2, b2, a1, a2, phase) {
+        lnPos.push(x1, y1, z1, x2, y2, z2);
+        lnCol.push(
+          clamp(r1, 0, 1), clamp(g1, 0, 1), clamp(b1, 0, 1),
+          clamp(r2, 0, 1), clamp(g2, 0, 1), clamp(b2, 0, 1)
+        );
+        lnAlpha.push(a1, a2);
+        lnPhase.push(phase, phase);
+      }
+
+      function buildBasis(dir) {
+        const forward = dir.clone().normalize();
+        const refUp = Math.abs(forward.y) > 0.92
+          ? new THREE.Vector3(0, 0, 1)
+          : new THREE.Vector3(0, 1, 0);
+        const right = new THREE.Vector3().crossVectors(refUp, forward).normalize();
+        const up = new THREE.Vector3().crossVectors(forward, right).normalize();
+        return { right, up, forward };
+      }
+
+      function localToWorld(origin, basis, lx, ly, lz) {
+        return new THREE.Vector3(
+          origin.x + basis.right.x * lx + basis.up.x * ly + basis.forward.x * lz,
+          origin.y + basis.right.y * lx + basis.up.y * ly + basis.forward.y * lz,
+          origin.z + basis.right.z * lx + basis.up.z * ly + basis.forward.z * lz
+        );
+      }
+
+      /* =========================================================================
+         4. SUNFLOWER COLOR PALETTE
+         ========================================================================= */
+      const COL_DISK_CORE   = [0.16, 0.08, 0.035];
+      const COL_DISK_MID    = [0.36, 0.17, 0.055];
+      const COL_DISK_COPPER = [0.58, 0.27, 0.06];
+      const COL_POLLEN_DEEP = [0.92, 0.56, 0.06];
+      const COL_POLLEN_GOLD = [1.00, 0.84, 0.22];
+
+      const COL_PETAL_BASE  = [0.78, 0.30, 0.03];
+      const COL_PETAL_AMBER = [0.96, 0.58, 0.04];
+      const COL_PETAL_GOLD  = [1.00, 0.78, 0.07];
+      const COL_PETAL_TIP   = [1.00, 0.91, 0.36];
+
+      const COL_LEAF_DARK   = [0.10, 0.27, 0.11];
+      const COL_LEAF_MID    = [0.22, 0.47, 0.18];
+      const COL_LEAF_VEIN   = [0.43, 0.68, 0.25];
+      const COL_STEM_DARK   = [0.13, 0.31, 0.13];
+      const COL_STEM_LIGHT  = [0.34, 0.57, 0.22];
+
+      /* =========================================================================
+         5. SUNFLOWER HEAD GENERATOR (PHYLLOTAXIS DISK + LAYERED PETALS + BRACTS)
+         ========================================================================= */
+      const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+      function addSunflowerHead(center, direction, scale) {
+        const basis = buildBasis(direction);
+        const diskRadius = 0.54 * scale;
+
+        /* --- A. Phyllotaxis Seed Disk & Glowing Pollen Crown --- */
+        const diskCount = isCompactMobile ? 3500 : 4800;
+        for (let i = 0; i < diskCount; i++) {
+          const frac = (i + 0.5) / diskCount;
+          const u = Math.sqrt(frac);
+          const r = diskRadius * u;
+          const theta = i * GOLDEN_ANGLE;
+
+          const spiralWave =
+            Math.sin(theta * 21.0 + u * 26.0) * 0.5 +
+            Math.sin(theta * 34.0 - u * 38.0) * 0.5;
+
+          const dome = 0.17 * scale * Math.pow(Math.cos(u * Math.PI * 0.5), 0.85);
+          const pollenRing = Math.exp(-Math.pow((u - 0.83) / 0.095, 2.0));
+          const bump = (0.014 * spiralWave + 0.042 * pollenRing * (0.6 + 0.4 * rng())) * scale;
+
+          const lx = Math.cos(theta) * r + rand(-0.008, 0.008) * scale;
+          const ly = Math.sin(theta) * r + rand(-0.008, 0.008) * scale;
+          const lz = dome + bump;
+
+          const wp = localToWorld(center, basis, lx, ly, lz);
+
+          let col;
+          if (u < 0.44) {
+            col = lerpRGB(COL_DISK_CORE, COL_DISK_MID, smoothstep(0.0, 0.44, u));
+          } else if (u < 0.72) {
+            col = lerpRGB(COL_DISK_MID, COL_DISK_COPPER, smoothstep(0.44, 0.72, u));
+          } else if (u < 0.92) {
+            const pT = smoothstep(0.72, 0.85, u);
+            const tipT = smoothstep(0.80, 0.91, u);
+            col = lerpRGB(COL_DISK_COPPER, COL_POLLEN_DEEP, pT);
+            col = lerpRGB(col, COL_POLLEN_GOLD, tipT * (0.55 + 0.45 * rng()));
+          } else {
+            col = lerpRGB(COL_POLLEN_DEEP, COL_DISK_MID, smoothstep(0.92, 1.0, u));
+          }
+
+          const shade = 0.82 + 0.24 * (spiralWave * 0.5 + 0.5) + rand(-0.08, 0.08);
+          const cr = col[0] * shade;
+          const cg = col[1] * shade;
+          const cb = col[2] * shade;
+
+          const pSize = (pollenRing > 0.35 ? rand(2.2, 3.6) : rand(1.9, 3.1)) * scale;
+          const phase = rand(0, Math.PI * 2);
+
+          pushPoint(wp.x, wp.y, wp.z, cr, cg, cb, pSize, phase);
+
+          if (pollenRing > 0.45 && rng() < 0.17) {
+            pushGlow(wp.x, wp.y, wp.z, 1.0, 0.82, 0.22, rand(3.0, 5.2) * scale, phase);
+          }
+        }
+
+        /* --- B. Two Staggered Layers of Sculpted Ray Petals --- */
+        const layers = [
+          { count: 21, zOffset: 0.032, lengthMul: 0.92, widthMul: 0.95, pitchBase: 0.14, shadeMul: 0.94, angleShift: 0.0 },
+          { count: 23, zOffset: -0.028, lengthMul: 1.05, widthMul: 1.06, pitchBase: -0.04, shadeMul: 1.03, angleShift: Math.PI / 22 }
+        ];
+
+        const uSteps = isCompactMobile ? 17 : 21;
+        const vSteps = isCompactMobile ? 7 : 9;
+
+        for (let lIdx = 0; lIdx < layers.length; lIdx++) {
+          const layer = layers[lIdx];
+
+          for (let p = 0; p < layer.count; p++) {
+            const baseAngle = (p / layer.count) * Math.PI * 2 + layer.angleShift + rand(-0.035, 0.035);
+            const cosA = Math.cos(baseAngle);
+            const sinA = Math.sin(baseAngle);
+
+            const petalLen = rand(0.84, 1.02) * scale * layer.lengthMul;
+            const petalWidth = rand(0.21, 0.26) * scale * layer.widthMul;
+            const petalCurl = rand(-0.22, 0.14) + layer.pitchBase;
+            const petalTwist = rand(-0.14, 0.14);
+            const tipWave = rand(-0.07, 0.09);
+
+            let prevMid = null;
+            let prevEdgeL = null;
+            let prevEdgeR = null;
+
+            for (let iu = 0; iu <= uSteps; iu++) {
+              const uRaw = iu / uSteps;
+              const u = clamp(uRaw + rand(-0.015, 0.015), 0.0, 1.0);
+
+              const widthProfile = Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.80);
+              const halfW = petalWidth * 0.5 * widthProfile;
+
+              const radialDist = diskRadius * 0.87 + u * petalLen;
+              const archZ =
+                layer.zOffset * scale +
+                Math.sin(u * Math.PI * 0.78) * 0.12 * scale +
+                petalCurl * Math.pow(u, 1.65) * 0.42 * scale +
+                tipWave * Math.pow(u, 3.0) * scale;
+
+              for (let iv = 0; iv <= vSteps; iv++) {
+                const vNorm = (iv / vSteps) * 2.0 - 1.0;
+                const v = clamp(vNorm + rand(-0.07, 0.07), -1.0, 1.0);
+
+                if ((u < 0.04 || u > 0.97) && Math.abs(v) > 0.45) continue;
+
+                const lat = v * halfW;
+                const cupZ = -0.036 * scale * (v * v) * widthProfile;
+                const veinZ = 0.012 * scale * Math.cos(v * Math.PI * 2.4) * Math.sin(u * Math.PI);
+                const twistZ = lat * petalTwist * u;
+
+                const lx = cosA * radialDist - sinA * lat;
+                const ly = sinA * radialDist + cosA * lat;
+                const lz = archZ + cupZ + veinZ + twistZ;
+
+                const wp = localToWorld(center, basis, lx, ly, lz);
+
+                let col;
+                if (u < 0.24) {
+                  col = lerpRGB(COL_PETAL_BASE, COL_PETAL_AMBER, smoothstep(0.0, 0.24, u));
+                } else if (u < 0.76) {
+                  col = lerpRGB(COL_PETAL_AMBER, COL_PETAL_GOLD, smoothstep(0.24, 0.76, u));
+                } else {
+                  col = lerpRGB(COL_PETAL_GOLD, COL_PETAL_TIP, smoothstep(0.76, 1.0, u));
+                }
+
+                const baseAO = 0.56 + 0.44 * smoothstep(0.0, 0.22, u);
+                const veinLift = 0.93 + 0.11 * Math.cos(v * Math.PI * 2.4);
+                const edgeCrisp = 1.0 + 0.08 * smoothstep(0.72, 1.0, Math.abs(v));
+                const microVar = rand(0.93, 1.06);
+
+                const mult = baseAO * veinLift * edgeCrisp * microVar * layer.shadeMul;
+                const cr = col[0] * mult;
+                const cg = col[1] * mult;
+                const cb = col[2] * mult;
+
+                const isEdge = iv === 0 || iv === vSteps;
+                const pSize = (isEdge ? rand(2.2, 3.3) : rand(1.75, 2.85)) * scale;
+                const phase = rand(0, Math.PI * 2);
+
+                pushPoint(wp.x, wp.y, wp.z, cr, cg, cb, pSize, phase);
+
+                if (u > 0.62 && (isEdge || rng() < 0.025) && rng() < 0.16) {
+                  pushGlow(wp.x, wp.y, wp.z, 1.0, 0.87, 0.34, rand(2.6, 4.4) * scale, phase);
+                }
+
+                if (iv === Math.floor(vSteps / 2)) {
+                  if (prevMid && iu % 2 === 0 && rng() < 0.65) {
+                    pushLine(prevMid.x, prevMid.y, prevMid.z, wp.x, wp.y, wp.z, cr, cg, cb, cr, cg, cb, 0.11, 0.11, phase);
+                  }
+                  prevMid = wp;
+                } else if (iv === 0) {
+                  if (prevEdgeL && iu > 2 && iu % 2 === 0 && rng() < 0.55) {
+                    pushLine(prevEdgeL.x, prevEdgeL.y, prevEdgeL.z, wp.x, wp.y, wp.z, cr, cg, cb, cr, cg, cb, 0.14, 0.14, phase);
+                  }
+                  prevEdgeL = wp;
+                } else if (iv === vSteps) {
+                  if (prevEdgeR && iu > 2 && iu % 2 === 0 && rng() < 0.55) {
+                    pushLine(prevEdgeR.x, prevEdgeR.y, prevEdgeR.z, wp.x, wp.y, wp.z, cr, cg, cb, cr, cg, cb, 0.14, 0.14, phase);
+                  }
+                  prevEdgeR = wp;
+                }
+
+                if ((isEdge || u > 0.72) && iu > 4 && rng() < 0.105) {
+                  wispAnchors.push({
+                    x: wp.x, y: wp.y, z: wp.z,
+                    r: lerp(cr, 1.0, 0.42),
+                    g: lerp(cg, 0.96, 0.42),
+                    b: lerp(cb, 0.82, 0.42)
+                  });
+                }
+              }
+            }
+          }
+        }
+
+        /* --- C. Back Receptacle Dome & Overlapping Green Involucral Bracts --- */
+        const backPts = isCompactMobile ? 620 : 850;
+        for (let i = 0; i < backPts; i++) {
+          const frac = (i + 0.5) / backPts;
+          const u = Math.sqrt(frac);
+          const r = diskRadius * 1.02 * u;
+          const theta = i * GOLDEN_ANGLE;
+          const lz = -0.04 * scale - 0.28 * scale * Math.pow(Math.cos(u * Math.PI * 0.5), 0.72);
+          const wp = localToWorld(center, basis, Math.cos(theta) * r, Math.sin(theta) * r, lz);
+          const col = lerpRGB(COL_LEAF_DARK, COL_LEAF_MID, u * 0.8 + rand(-0.08, 0.08));
+          pushPoint(wp.x, wp.y, wp.z, col[0], col[1], col[2], rand(1.9, 2.9) * scale, rand(0, 6.28));
+        }
+
+        const bractCount = 20;
+        for (let b = 0; b < bractCount; b++) {
+          const ring = b % 2;
+          const ang = (b / bractCount) * Math.PI * 2 + rand(-0.06, 0.06);
+          const cosA = Math.cos(ang);
+          const sinA = Math.sin(ang);
+          const bLen = rand(0.36, 0.50) * scale * (ring === 0 ? 1.0 : 0.84);
+          const bWid = rand(0.14, 0.19) * scale;
+
+          for (let iu = 0; iu <= 9; iu++) {
+            const u = iu / 9;
+            const halfW = bWid * 0.5 * Math.pow(Math.sin(Math.pow(u, 0.6) * Math.PI), 0.7);
+            const rad = diskRadius * (0.72 + ring * 0.12) + u * bLen;
+            const bz = -0.15 * scale - 0.06 * scale * Math.sin(u * Math.PI) - 0.14 * scale * u * u;
+
+            for (let iv = -2; iv <= 2; iv++) {
+              const v = iv / 2;
+              const lat = v * halfW;
+              const wp = localToWorld(center, basis, cosA * rad - sinA * lat, sinA * rad + cosA * lat, bz);
+              const col = lerpRGB(COL_LEAF_DARK, COL_LEAF_VEIN, u * 0.65 + (1 - Math.abs(v)) * 0.2);
+              pushPoint(wp.x, wp.y, wp.z, col[0], col[1], col[2], rand(1.7, 2.6) * scale, rand(0, 6.28));
+            }
+          }
+        }
+      }
+
+      /* =========================================================================
+         6. CURVED BOTANICAL STEMS & BROAD HEART-SHAPED SUNFLOWER LEAVES
+         ========================================================================= */
+      function addStemAndLeaves(stemCurve, baseRadius, leafSpecs) {
+        const lengthSteps = isCompactMobile ? 125 : 155;
+        const radialSteps = isCompactMobile ? 10 : 12;
+        const frames = stemCurve.computeFrenetFrames(lengthSteps, false);
+
+        for (let i = 0; i <= lengthSteps; i++) {
+          const t = i / lengthSteps;
+          const pt = stemCurve.getPointAt(t);
+          const N = frames.normals[i];
+          const B = frames.binormals[i];
+          const rad = baseRadius * lerp(1.18, 0.86, t);
+
+          for (let j = 0; j < radialSteps; j++) {
+            const ang = (j / radialSteps) * Math.PI * 2 + rand(-0.18, 0.18);
+            const rJit = rad * rand(0.88, 1.08);
+            const cx = Math.cos(ang) * rJit;
+            const cy = Math.sin(ang) * rJit;
+
+            const wx = pt.x + N.x * cx + B.x * cy;
+            const wy = pt.y + N.y * cx + B.y * cy;
+            const wz = pt.z + N.z * cx + B.z * cy;
+
+            const stripe = 0.5 + 0.5 * Math.sin(ang * 5.0 + t * 10.0);
+            const col = lerpRGB(COL_STEM_DARK, COL_STEM_LIGHT, stripe * 0.65 + t * 0.25);
+            const shade = rand(0.84, 1.12);
+            const phase = rand(0, Math.PI * 2);
+
+            pushPoint(wx, wy, wz, col[0] * shade, col[1] * shade, col[2] * shade, rand(1.8, 2.8), phase);
+
+            if (i % 12 === 0 && j === 0 && rng() < 0.45) {
+              wispAnchors.push({
+                x: wx, y: wy, z: wz,
+                r: lerp(col[0], 0.85, 0.45),
+                g: lerp(col[1], 0.94, 0.45),
+                b: lerp(col[2], 0.82, 0.45)
+              });
+            }
+          }
+        }
+
+        const uSteps = isCompactMobile ? 21 : 26;
+        const vSteps = isCompactMobile ? 11 : 14;
+
+        for (let l = 0; l < leafSpecs.length; l++) {
+          const spec = leafSpecs[l];
+          const attach = stemCurve.getPointAt(spec.t);
+          const leafDir = new THREE.Vector3(Math.cos(spec.yaw), spec.pitch, Math.sin(spec.yaw)).normalize();
+          const leafBasis = buildBasis(leafDir);
+
+          const petioleLen = 0.36 * spec.scale;
+          for (let p = 0; p <= 14; p++) {
+            const ptFrac = p / 14;
+            const py = Math.sin(ptFrac * Math.PI * 0.7) * 0.05 * spec.scale;
+            const pz = ptFrac * petioleLen;
+            for (let k = 0; k < 4; k++) {
+              const a = (k / 4) * Math.PI * 2;
+              const wp = localToWorld(attach, leafBasis, Math.cos(a) * 0.025 * spec.scale, py + Math.sin(a) * 0.025 * spec.scale, pz);
+              const col = lerpRGB(COL_STEM_DARK, COL_STEM_LIGHT, 0.55);
+              pushPoint(wp.x, wp.y, wp.z, col[0], col[1], col[2], rand(1.6, 2.3), rand(0, 6.28));
+            }
+          }
+
+          const bladeOrigin = localToWorld(attach, leafBasis, 0, 0.04 * spec.scale, petioleLen);
+          const bladeLen = 1.25 * spec.scale;
+          const bladeMaxW = 0.92 * spec.scale;
+          let prevMid = null;
+
+          for (let iu = 0; iu <= uSteps; iu++) {
+            const u = iu / uSteps;
+            const serration = 1.0 + 0.045 * Math.sin(u * Math.PI * 18.0) * Math.sin(u * Math.PI);
+            const widthCurve = Math.pow(Math.sin(Math.pow(u, 0.55) * Math.PI), 0.78) * serration;
+            const halfW = bladeMaxW * 0.5 * widthCurve;
+
+            const zDist = u * bladeLen;
+            const yDroop = (0.14 * Math.sin(u * Math.PI * 0.8) - 0.42 * Math.pow(u, 2.0)) * spec.scale;
+
+            for (let iv = 0; iv <= vSteps; iv++) {
+              const v = (iv / vSteps) * 2.0 - 1.0;
+              if ((u < 0.03 || u > 0.97) && Math.abs(v) > 0.4) continue;
+
+              const notchZ = -0.14 * spec.scale * Math.exp(-u * 6.5) * Math.sin(Math.abs(v) * Math.PI);
+              const lat = v * halfW;
+              const vFold = 0.09 * spec.scale * Math.abs(v) * widthCurve;
+              const lateralVein = 0.015 * spec.scale * Math.sin((u * 9.0 - Math.abs(v) * 3.5) * Math.PI);
+
+              const wp = localToWorld(bladeOrigin, leafBasis, lat, yDroop + vFold + lateralVein, zDist + notchZ);
+
+              const isMidrib = Math.abs(v) < 0.09;
+              const veinPattern = Math.pow(Math.max(0, Math.cos((u * 8.0 - Math.abs(v) * 3.2) * Math.PI)), 6.0);
+              const veinFactor = clamp((isMidrib ? 0.75 : 0.0) + veinPattern * 0.45, 0, 1);
+
+              let col = lerpRGB(COL_LEAF_DARK, COL_LEAF_MID, smoothstep(0.0, 0.85, u) * 0.7 + 0.25);
+              col = lerpRGB(col, COL_LEAF_VEIN, veinFactor * 0.75);
+
+              const shade = rand(0.86, 1.10);
+              const phase = rand(0, Math.PI * 2);
+
+              pushPoint(wp.x, wp.y, wp.z, col[0] * shade, col[1] * shade, col[2] * shade, rand(1.7, 2.7), phase);
+
+              if (iv === Math.floor(vSteps / 2)) {
+                if (prevMid && iu % 2 === 0 && rng() < 0.7) {
+                  pushLine(prevMid.x, prevMid.y, prevMid.z, wp.x, wp.y, wp.z, col[0], col[1], col[2], col[0], col[1], col[2], 0.12, 0.12, phase);
+                }
+                prevMid = wp;
+              }
+
+              if ((iv === 0 || iv === vSteps) && iu > 3 && iu < uSteps - 2 && rng() < 0.09) {
+                wispAnchors.push({
+                  x: wp.x, y: wp.y, z: wp.z,
+                  r: lerp(col[0], 0.86, 0.45),
+                  g: lerp(col[1], 0.95, 0.45),
+                  b: lerp(col[2], 0.82, 0.45)
+                });
+              }
+            }
+          }
+        }
+      }
+
+      /* =========================================================================
+         7. ASSEMBLE THE BOUQUET OF 5 SUNFLOWERS
+         ========================================================================= */
+      const flowers = [
+        {
+          head: new THREE.Vector3(0.02, 2.48, 0.18),
+          dir: new THREE.Vector3(0.08, 0.30, 0.95),
+          scale: 1.08,
+          stemMid: new THREE.Vector3(-0.08, 0.35, -0.08),
+          stemWaist: new THREE.Vector3(0.02, -2.05, 0.04),
+          stemEnd: new THREE.Vector3(0.10, -4.05, 0.12),
+          leaves: [
+            { t: 0.46, yaw: 0.65, pitch: 0.18, scale: 1.02 },
+            { t: 0.64, yaw: 3.75, pitch: 0.22, scale: 0.92 }
+          ]
+        },
+        {
+          head: new THREE.Vector3(-1.86, 1.24, 0.84),
+          dir: new THREE.Vector3(-0.67, 0.22, 0.71),
+          scale: 0.97,
+          stemMid: new THREE.Vector3(-1.12, -0.22, 0.38),
+          stemWaist: new THREE.Vector3(-0.22, -2.10, 0.14),
+          stemEnd: new THREE.Vector3(0.32, -4.00, -0.18),
+          leaves: [
+            { t: 0.52, yaw: 2.55, pitch: 0.15, scale: 1.04 },
+            { t: 0.72, yaw: 1.45, pitch: 0.25, scale: 0.85 }
+          ]
+        },
+        {
+          head: new THREE.Vector3(1.90, 1.08, -0.66),
+          dir: new THREE.Vector3(0.77, 0.24, -0.59),
+          scale: 0.99,
+          stemMid: new THREE.Vector3(1.15, -0.30, -0.32),
+          stemWaist: new THREE.Vector3(0.24, -2.08, -0.12),
+          stemEnd: new THREE.Vector3(-0.30, -3.98, 0.22),
+          leaves: [
+            { t: 0.48, yaw: -0.45, pitch: 0.16, scale: 1.00 },
+            { t: 0.70, yaw: -1.60, pitch: 0.24, scale: 0.86 }
+          ]
+        },
+        {
+          head: new THREE.Vector3(1.24, -0.42, 1.44),
+          dir: new THREE.Vector3(0.54, 0.12, 0.83),
+          scale: 0.91,
+          stemMid: new THREE.Vector3(0.76, -1.25, 0.72),
+          stemWaist: new THREE.Vector3(0.14, -2.25, 0.20),
+          stemEnd: new THREE.Vector3(-0.26, -4.04, -0.26),
+          leaves: [
+            { t: 0.42, yaw: 0.22, pitch: 0.08, scale: 0.94 },
+            { t: 0.65, yaw: -1.10, pitch: 0.18, scale: 0.82 }
+          ]
+        },
+        {
+          head: new THREE.Vector3(-1.34, -0.24, -1.42),
+          dir: new THREE.Vector3(-0.56, 0.18, -0.81),
+          scale: 0.93,
+          stemMid: new THREE.Vector3(-0.82, -1.18, -0.74),
+          stemWaist: new THREE.Vector3(-0.16, -2.22, -0.18),
+          stemEnd: new THREE.Vector3(0.28, -4.02, 0.28),
+          leaves: [
+            { t: 0.44, yaw: 3.45, pitch: 0.12, scale: 0.96 },
+            { t: 0.68, yaw: 4.75, pitch: 0.20, scale: 0.84 }
+          ]
+        }
+      ];
+
+      for (let i = 0; i < flowers.length; i++) {
+        const f = flowers[i];
+        const dirNorm = f.dir.clone().normalize();
+        addSunflowerHead(f.head, dirNorm, f.scale);
+
+        const attachBack = f.head.clone().addScaledVector(dirNorm, -0.24 * f.scale);
+        const neckCurve = attachBack.clone().addScaledVector(dirNorm, -0.34 * f.scale);
+        neckCurve.y -= 0.18 * f.scale;
+
+        const curve = new THREE.CatmullRomCurve3([
+          f.stemEnd,
+          f.stemWaist,
+          f.stemMid,
+          neckCurve,
+          attachBack
+        ]);
+
+        addStemAndLeaves(curve, 0.068 * f.scale, f.leaves);
+      }
+
+      /* =========================================================================
+         8. SIGNATURE WISPY "POINT-LINES"
+         ========================================================================= */
+      for (let i = 0; i < wispAnchors.length; i++) {
+        const a = wispAnchors[i];
+        if (rng() < 0.42) {
+          const streakLen = rand(0.32, 1.15);
+          const sign = rng() < 0.5 ? -1 : 1;
+          const yaw = rand(-0.45, 0.45);
+          const dx = Math.cos(yaw) * streakLen * sign;
+          const dz = Math.sin(yaw) * streakLen * sign;
+          const dy = rand(-0.07, 0.07);
+
+          pushLine(
+            a.x, a.y, a.z,
+            a.x + dx, a.y + dy, a.z + dz,
+            a.r, a.g, a.b,
+            a.r, a.g, a.b,
+            rand(0.14, 0.25), 0.0,
+            rand(0, Math.PI * 2)
+          );
+        }
+      }
+
+      const maxBridges = isCompactMobile ? 1200 : 1650;
+      let bridgesAdded = 0;
+      const anchorCount = wispAnchors.length;
+      for (let tries = 0; tries < maxBridges * 5 && bridgesAdded < maxBridges; tries++) {
+        const idxA = Math.floor(rng() * anchorCount);
+        const idxB = Math.floor(rng() * anchorCount);
+        if (idxA === idxB) continue;
+
+        const a = wispAnchors[idxA];
+        const b = wispAnchors[idxB];
+        const dy = Math.abs(a.y - b.y);
+        if (dy > 0.22) continue;
+
+        const dx = a.x - b.x;
+        const dz = a.z - b.z;
+        const distSq = dx * dx + dy * dy + dz * dz;
+        if (distSq < 0.10 || distSq > 2.85) continue;
+
+        const dist = Math.sqrt(distSq);
+        const alpha = lerp(0.18, 0.05, smoothstep(0.32, 1.68, dist));
+        pushLine(a.x, a.y, a.z, b.x, b.y, b.z, a.r, a.g, a.b, b.r, b.g, b.b, alpha, alpha, rand(0, Math.PI * 2));
+        bridgesAdded++;
+      }
+
+      /* =========================================================================
+         9. INTERACTIVE GPU UNIFORMS & CUSTOM SHADERS
+         ========================================================================= */
+      const uniforms = {
+        uTime: { value: 0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uPointScale: { value: 18.5 },
+        uTouchLocal: { value: new THREE.Vector3(0, 0, 0) },
+        uTouchStrength: { value: 0.0 },
+        uRippleOrigin: { value: new THREE.Vector3(0, 0, 0) },
+        uRippleAge: { value: 99.0 }
+      };
+
+      // Shared GLSL snippet for touch flutter + golden tap ripple
+      const INTERACT_GLSL = `
+        vec3 applyTouchInteraction(vec3 pos, float phase, out float boost) {
+          boost = 0.0;
+
+          // Active fingertip gentle magnetic flutter
+          if (uTouchStrength > 0.001) {
+            vec3 dTouch = pos - uTouchLocal;
+            float distT = length(dTouch);
+            float influence = exp(-distT * distT * 0.72) * uTouchStrength;
+            vec3 away = dTouch / (distT + 0.001);
+            pos += away * influence * 0.16;
+            pos.y += sin(uTime * 5.0 + phase) * influence * 0.035;
+            boost += influence * 0.55;
+          }
+
+          // Expanding golden ripple wave on tap
+          if (uRippleAge < 2.8) {
+            vec3 dRip = pos - uRippleOrigin;
+            float distR = length(dRip);
+            float waveRadius = uRippleAge * 2.85;
+            float ring = exp(-pow((distR - waveRadius) * 1.9, 2.0));
+            float fade = exp(-uRippleAge * 1.15);
+            float wave = ring * fade;
+            vec3 dir = dRip / (distR + 0.001);
+            pos += dir * wave * 0.14;
+            boost += wave * 0.85;
+          }
+
+          return pos;
+        }
+      `;
+
+      // 9A. Main Botanical Point Cloud
+      const mainGeo = new THREE.BufferGeometry();
+      mainGeo.setAttribute('position', new THREE.Float32BufferAttribute(ptPos, 3));
+      mainGeo.setAttribute('aColor', new THREE.Float32BufferAttribute(ptCol, 3));
+      mainGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(ptSize, 1));
+      mainGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(ptPhase, 1));
+
+      const mainMat = new THREE.ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: true,
+        depthTest: true,
+        blending: THREE.NormalBlending,
+        vertexShader: `
+          attribute vec3 aColor;
+          attribute float aSize;
+          attribute float aPhase;
+
+          uniform float uTime;
+          uniform float uPixelRatio;
+          uniform float uPointScale;
+          uniform vec3 uTouchLocal;
+          uniform float uTouchStrength;
+          uniform vec3 uRippleOrigin;
+          uniform float uRippleAge;
+
+          varying vec3 vColor;
+          varying float vDepthFade;
+          varying float vBoost;
+
+          ${INTERACT_GLSL}
+
+          void main() {
+            vec3 pos = position;
+            pos.x += sin(uTime * 0.85 + aPhase) * 0.0085;
+            pos.y += cos(uTime * 0.72 + aPhase * 1.3) * 0.0065;
+            pos.z += sin(uTime * 0.64 + aPhase * 0.7) * 0.0085;
+
+            float boost;
+            pos = applyTouchInteraction(pos, aPhase, boost);
+
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            float dist = max(-mvPosition.z, 1.0);
+
+            vDepthFade = clamp(1.26 - dist * 0.028, 0.52, 1.12);
+            vColor = aColor;
+            vBoost = boost;
+
+            float size = aSize * (1.0 + boost * 0.35) * uPixelRatio * (uPointScale / dist);
+            gl_PointSize = clamp(size, 1.2, 13.0);
+            gl_Position = projectionMatrix * mvPosition;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          varying float vDepthFade;
+          varying float vBoost;
+
+          void main() {
+            vec2 uv = gl_PointCoord - vec2(0.5);
+            float d = length(uv);
+            if (d > 0.5) discard;
+
+            float core = smoothstep(0.50, 0.14, d);
+            float centerLift = smoothstep(0.32, 0.0, d) * 0.18;
+
+            vec3 warmGlow = vec3(1.0, 0.88, 0.42) * vBoost * 0.48;
+            vec3 finalColor = vColor * vDepthFade + vColor * centerLift + warmGlow;
+            gl_FragColor = vec4(finalColor, core * 0.96);
+          }
+        `
+      });
+
+      bouquetGroup.add(new THREE.Points(mainGeo, mainMat));
+
+      // 9B. Golden Pollen & Sunlit Edge Sparkle Layer
+      const glowGeo = new THREE.BufferGeometry();
+      glowGeo.setAttribute('position', new THREE.Float32BufferAttribute(glowPos, 3));
+      glowGeo.setAttribute('aColor', new THREE.Float32BufferAttribute(glowCol, 3));
+      glowGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(glowSize, 1));
+      glowGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(glowPhase, 1));
+
+      const glowMat = new THREE.ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: `
+          attribute vec3 aColor;
+          attribute float aSize;
+          attribute float aPhase;
+
+          uniform float uTime;
+          uniform float uPixelRatio;
+          uniform float uPointScale;
+          uniform vec3 uTouchLocal;
+          uniform float uTouchStrength;
+          uniform vec3 uRippleOrigin;
+          uniform float uRippleAge;
+
+          varying vec3 vColor;
+          varying float vTwinkle;
+
+          ${INTERACT_GLSL}
+
+          void main() {
+            vec3 pos = position;
+            pos.x += sin(uTime * 0.85 + aPhase) * 0.009;
+            pos.y += cos(uTime * 0.72 + aPhase * 1.3) * 0.007;
+
+            float boost;
+            pos = applyTouchInteraction(pos, aPhase, boost);
+
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            float dist = max(-mvPosition.z, 1.0);
+
+            vColor = aColor;
+            vTwinkle = (0.52 + 0.48 * sin(uTime * 1.65 + aPhase * 2.1)) + boost * 0.9;
+
+            float size = aSize * (1.0 + boost * 0.5) * uPixelRatio * (uPointScale / dist);
+            gl_PointSize = clamp(size, 1.6, 18.0);
+            gl_Position = projectionMatrix * mvPosition;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          varying float vTwinkle;
+
+          void main() {
+            float d = length(gl_PointCoord - vec2(0.5));
+            if (d > 0.5) discard;
+            float halo = pow(1.0 - d * 2.0, 2.35);
+            gl_FragColor = vec4(vColor, halo * 0.42 * vTwinkle);
+          }
+        `
+      });
+
+      bouquetGroup.add(new THREE.Points(glowGeo, glowMat));
+
+      // 9C. Wispy Point-Lines Layer
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(lnPos, 3));
+      lineGeo.setAttribute('aColor', new THREE.Float32BufferAttribute(lnCol, 3));
+      lineGeo.setAttribute('aAlpha', new THREE.Float32BufferAttribute(lnAlpha, 1));
+      lineGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(lnPhase, 1));
+
+      const lineMat = new THREE.ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: `
+          attribute vec3 aColor;
+          attribute float aAlpha;
+          attribute float aPhase;
+
+          uniform float uTime;
+          uniform vec3 uTouchLocal;
+          uniform float uTouchStrength;
+          uniform vec3 uRippleOrigin;
+          uniform float uRippleAge;
+
+          varying vec3 vColor;
+          varying float vAlpha;
+
+          ${INTERACT_GLSL}
+
+          void main() {
+            vec3 pos = position;
+            pos.x += sin(uTime * 0.85 + aPhase) * 0.009;
+            pos.y += cos(uTime * 0.72 + aPhase * 1.3) * 0.007;
+
+            float boost;
+            pos = applyTouchInteraction(pos, aPhase, boost);
+
+            vColor = mix(aColor, vec3(1.0, 0.92, 0.58), clamp(boost * 0.65, 0.0, 1.0));
+            vAlpha = aAlpha * (0.76 + 0.24 * sin(uTime * 1.05 + aPhase)) + boost * 0.22;
+
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          varying float vAlpha;
+
+          void main() {
+            gl_FragColor = vec4(vColor, vAlpha);
+          }
+        `
+      });
+
+      bouquetGroup.add(new THREE.LineSegments(lineGeo, lineMat));
+
+      // 9D. Ambient Drifting Golden Pollen Motes
+      const moteCount = 140;
+      const mPos = [];
+      const mCol = [];
+      const mSize = [];
+      const mPhase = [];
+
+      for (let i = 0; i < moteCount; i++) {
+        const radius = rand(2.2, 5.4);
+        const ang = rand(0, Math.PI * 2);
+        const y = rand(-4.0, 3.8);
+        mPos.push(Math.cos(ang) * radius, y, Math.sin(ang) * radius);
+        const warm = lerpRGB([1.0, 0.82, 0.30], [1.0, 0.95, 0.75], rng());
+        mCol.push(warm[0], warm[1], warm[2]);
+        mSize.push(rand(1.6, 3.6));
+        mPhase.push(rand(0, Math.PI * 2));
+      }
+
+      const moteGeo = new THREE.BufferGeometry();
+      moteGeo.setAttribute('position', new THREE.Float32BufferAttribute(mPos, 3));
+      moteGeo.setAttribute('aColor', new THREE.Float32BufferAttribute(mCol, 3));
+      moteGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(mSize, 1));
+      moteGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(mPhase, 1));
+
+      const moteMat = new THREE.ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: `
+          attribute vec3 aColor;
+          attribute float aSize;
+          attribute float aPhase;
+
+          uniform float uTime;
+          uniform float uPixelRatio;
+
+          varying vec3 vColor;
+          varying float vAlpha;
+
+          void main() {
+            vec3 pos = position;
+            pos.y = mod(pos.y + uTime * 0.08 + 4.0, 7.8) - 4.0;
+            pos.x += sin(uTime * 0.35 + aPhase) * 0.16;
+            pos.z += cos(uTime * 0.28 + aPhase * 1.4) * 0.16;
+
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            float dist = max(-mvPosition.z, 1.0);
+
+            vColor = aColor;
+            vAlpha = 0.14 + 0.22 * (0.5 + 0.5 * sin(uTime * 1.1 + aPhase * 2.0));
+
+            gl_PointSize = clamp(aSize * uPixelRatio * (14.0 / dist), 1.0, 9.0);
+            gl_Position = projectionMatrix * mvPosition;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          varying float vAlpha;
+
+          void main() {
+            float d = length(gl_PointCoord - vec2(0.5));
+            if (d > 0.5) discard;
+            float soft = pow(1.0 - d * 2.0, 2.2);
+            gl_FragColor = vec4(vColor, soft * vAlpha);
+          }
+        `
+      });
+
+      bouquetGroup.add(new THREE.Points(moteGeo, moteMat));
+
+      // 9E. Touch-Spawned Golden Pollen Spark Pool (Zero-GC GPU Ring Buffer)
+      const BURST_MAX = 280;
+      const bPos = new Float32Array(BURST_MAX * 3);
+      const bVel = new Float32Array(BURST_MAX * 3);
+      const bBirth = new Float32Array(BURST_MAX).fill(-99.0);
+      const bSize = new Float32Array(BURST_MAX);
+      const bCol = new Float32Array(BURST_MAX * 3);
+      let burstCursor = 0;
+
+      const burstGeo = new THREE.BufferGeometry();
+      burstGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+      burstGeo.setAttribute('aVel', new THREE.BufferAttribute(bVel, 3));
+      burstGeo.setAttribute('aBirth', new THREE.BufferAttribute(bBirth, 1));
+      burstGeo.setAttribute('aSize', new THREE.BufferAttribute(bSize, 1));
+      burstGeo.setAttribute('aColor', new THREE.BufferAttribute(bCol, 3));
+
+      const burstMat = new THREE.ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: `
+          attribute vec3 aVel;
+          attribute float aBirth;
+          attribute float aSize;
+          attribute vec3 aColor;
+
+          uniform float uTime;
+          uniform float uPixelRatio;
+
+          varying vec3 vColor;
+          varying float vLife;
+
+          void main() {
+            float age = uTime - aBirth;
+            if (age < 0.0 || age > 2.4) {
+              vLife = 0.0;
+              gl_PointSize = 0.0;
+              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+              return;
+            }
+
+            float t = age / 2.4;
+            vec3 pos = position + aVel * age * (1.0 - 0.35 * t);
+            pos.y += age * 0.24;
+            pos.x += sin(age * 4.2 + aBirth * 9.0) * 0.08 * t;
+
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            float dist = max(-mvPosition.z, 1.0);
+
+            vColor = aColor;
+            vLife = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.42, 1.0, t));
+
+            gl_PointSize = clamp(aSize * (1.0 - 0.35 * t) * uPixelRatio * (16.5 / dist), 1.5, 16.0);
+            gl_Position = projectionMatrix * mvPosition;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          varying float vLife;
+
+          void main() {
+            if (vLife <= 0.001) discard;
+            float d = length(gl_PointCoord - vec2(0.5));
+            if (d > 0.5) discard;
+            float glow = pow(1.0 - d * 2.0, 2.1);
+            gl_FragColor = vec4(vColor, glow * vLife * 0.85);
+          }
+        `
+      });
+
+      bouquetGroup.add(new THREE.Points(burstGeo, burstMat));
+
+      function spawnPollenBurst(localPt, count) {
+        const now = uniforms.uTime.value;
+        for (let i = 0; i < count; i++) {
+          const idx = burstCursor;
+          burstCursor = (burstCursor + 1) % BURST_MAX;
+
+          const i3 = idx * 3;
+          bPos[i3]     = localPt.x + (Math.random() - 0.5) * 0.24;
+          bPos[i3 + 1] = localPt.y + (Math.random() - 0.5) * 0.24;
+          bPos[i3 + 2] = localPt.z + (Math.random() - 0.5) * 0.24;
+
+          const theta = Math.random() * Math.PI * 2;
+          const speed = 0.22 + Math.random() * 0.65;
+          bVel[i3]     = Math.cos(theta) * speed;
+          bVel[i3 + 1] = (Math.random() - 0.25) * speed;
+          bVel[i3 + 2] = Math.sin(theta) * speed;
+
+          bBirth[idx] = now;
+          bSize[idx]  = 2.6 + Math.random() * 4.2;
+
+          const warm = lerpRGB([1.0, 0.78, 0.16], [1.0, 0.96, 0.72], Math.random());
+          bCol[i3]     = warm[0];
+          bCol[i3 + 1] = warm[1];
+          bCol[i3 + 2] = warm[2];
+        }
+        burstGeo.attributes.position.needsUpdate = true;
+        burstGeo.attributes.aVel.needsUpdate = true;
+        burstGeo.attributes.aBirth.needsUpdate = true;
+        burstGeo.attributes.aSize.needsUpdate = true;
+        burstGeo.attributes.aColor.needsUpdate = true;
+      }
+
+      /* =========================================================================
+         10. MOBILE TOUCH INTERACTION (DRAG, PINCH ZOOM, TAP RIPPLE, DOUBLE-TAP)
+         ========================================================================= */
+      let baseCameraZ = 12.2;
+      let currentZoom = 1.0;
+      let targetZoom = 1.0;
+
+      let rotY = 0;
+      let rotX = 0;
+      let targetRotX = 0;
+      let velY = 0;
+      let velX = 0;
+      let autoSpinBlend = 1.0;
+      let touchStrengthTarget = 0.0;
+
+      const activePointers = new Map();
+      let isDragging = false;
+      let isPinching = false;
+      let dragStartX = 0;
+      let dragStartY = 0;
+      let totalDragDist = 0;
+      let lastPinchDist = 0;
+      let lastTapTime = 0;
+      let lastTapX = 0;
+      let lastTapY = 0;
+      let lastTrailTime = 0;
+
+      const raycaster = new THREE.Raycaster();
+      const ndc = new THREE.Vector2();
+      const hitPlane = new THREE.Plane();
+      const planeNormal = new THREE.Vector3();
+      const planeAnchor = new THREE.Vector3();
+      const worldHit = new THREE.Vector3();
+      const localHit = new THREE.Vector3();
+
+      function screenToBouquetLocal(clientX, clientY) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(ndc, camera);
+        camera.getWorldDirection(planeNormal).negate();
+        planeAnchor.copy(bouquetGroup.position).addScaledVector(planeNormal, 0.75);
+        hitPlane.setFromNormalAndCoplanarPoint(planeNormal, planeAnchor);
+
+        if (raycaster.ray.intersectPlane(hitPlane, worldHit)) {
+          bouquetGroup.updateMatrixWorld();
+          localHit.copy(worldHit);
+          bouquetGroup.worldToLocal(localHit);
+          return localHit;
+        }
+        return null;
+      }
+
+      function getPinchDistance() {
+        const pts = Array.from(activePointers.values());
+        if (pts.length < 2) return 0;
+        const dx = pts[0].x - pts[1].x;
+        const dy = pts[0].y - pts[1].y;
+        return Math.hypot(dx, dy);
+      }
+
+      function triggerRippleAt(clientX, clientY, sparkCount = 26) {
+        const pt = screenToBouquetLocal(clientX, clientY);
+        if (!pt) return;
+        uniforms.uRippleOrigin.value.copy(pt);
+        uniforms.uRippleAge.value = 0.0;
+        spawnPollenBurst(pt, sparkCount);
+        playTouchChime();
+        if (navigator.vibrate) {
+          try { navigator.vibrate(8); } catch (_) {}
+        }
+      }
+
+      const canvasEl = renderer.domElement;
+
+      canvasEl.addEventListener('pointerdown', (e) => {
+        // Unlock ambient audio on first touch
+        if (!hasUnlockedAudio) {
+          hasUnlockedAudio = true;
+          if (!isPlaying) startMusic();
+        }
+
+        canvasEl.setPointerCapture(e.pointerId);
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 1) {
+          isDragging = true;
+          isPinching = false;
+          dragStartX = e.clientX;
+          dragStartY = e.clientY;
+          totalDragDist = 0;
+          velY = 0;
+          velX = 0;
+
+          const pt = screenToBouquetLocal(e.clientX, e.clientY);
+          if (pt) {
+            uniforms.uTouchLocal.value.copy(pt);
+            touchStrengthTarget = 1.0;
+          }
+        } else if (activePointers.size === 2) {
+          isDragging = false;
+          isPinching = true;
+          touchStrengthTarget = 0.0;
+          lastPinchDist = getPinchDistance();
+        }
+      });
+
+      canvasEl.addEventListener('pointermove', (e) => {
+        const prev = activePointers.get(e.pointerId);
+        if (!prev) return;
+
+        const dx = e.clientX - prev.x;
+        const dy = e.clientY - prev.y;
+        prev.x = e.clientX;
+        prev.y = e.clientY;
+
+        if (isPinching && activePointers.size >= 2) {
+          const dist = getPinchDistance();
+          if (lastPinchDist > 0 && dist > 0) {
+            const ratio = lastPinchDist / dist;
+            targetZoom = clamp(targetZoom * ratio, 0.54, 1.48);
+          }
+          lastPinchDist = dist;
+          return;
+        }
+
+        if (isDragging && activePointers.size === 1) {
+          totalDragDist += Math.hypot(dx, dy);
+
+          const spinSpeed = isCompactMobile ? 0.0085 : 0.0065;
+          velY = dx * spinSpeed;
+          velX = dy * spinSpeed * 0.72;
+
+          rotY += velY;
+          targetRotX = clamp(targetRotX + velX, -0.78, 0.78);
+          autoSpinBlend = 0.0;
+
+          const pt = screenToBouquetLocal(e.clientX, e.clientY);
+          if (pt) {
+            uniforms.uTouchLocal.value.lerp(pt, 0.55);
+            touchStrengthTarget = 1.0;
+
+            const now = performance.now();
+            if (now - lastTrailTime > 55 && Math.hypot(dx, dy) > 3) {
+              lastTrailTime = now;
+              spawnPollenBurst(pt, 4);
+            }
+          }
+        }
+      });
+
+      function onPointerEnd(e) {
+        if (!activePointers.has(e.pointerId)) return;
+        const endX = e.clientX;
+        const endY = e.clientY;
+        activePointers.delete(e.pointerId);
+
+        if (activePointers.size === 0) {
+          // Detect tap vs double-tap
+          if (!isPinching && totalDragDist < 12) {
+            const now = performance.now();
+            const isDoubleTap =
+              now - lastTapTime < 320 &&
+              Math.hypot(endX - lastTapX, endY - lastTapY) < 34;
+
+            if (isDoubleTap) {
+              targetZoom = 1.0;
+              targetRotX = 0.0;
+              velX = 0;
+              velY = 0.025;
+              triggerRippleAt(endX, endY, 38);
+              lastTapTime = 0;
+            } else {
+              triggerRippleAt(endX, endY, 24);
+              lastTapTime = now;
+              lastTapX = endX;
+              lastTapY = endY;
+            }
+          }
+
+          isDragging = false;
+          isPinching = false;
+          touchStrengthTarget = 0.0;
+        } else if (activePointers.size === 1) {
+          isPinching = false;
+          isDragging = true;
+          const remaining = Array.from(activePointers.values())[0];
+          dragStartX = remaining.x;
+          dragStartY = remaining.y;
+        }
+      }
+
+      canvasEl.addEventListener('pointerup', onPointerEnd);
+      canvasEl.addEventListener('pointercancel', onPointerEnd);
+
+      // Desktop trackpad/wheel zoom bonus
+      canvasEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        targetZoom = clamp(targetZoom * (1 + e.deltaY * 0.001), 0.54, 1.48);
+      }, { passive: false });
+
+      /* =========================================================================
+         11. RESPONSIVE CAMERA FRAMING & ANIMATION LOOP
+         ========================================================================= */
+      function updateCameraFraming() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const aspect = w / h;
+
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+
+        if (aspect < 0.85) {
+          baseCameraZ = clamp(10.8 / Math.max(aspect, 0.48), 13.0, 20.5);
+          bouquetGroup.position.y = -0.35;
+          uniforms.uPointScale.value = 22.0;
+        } else {
+          baseCameraZ = 12.0;
+          bouquetGroup.position.y = -0.42;
+          uniforms.uPointScale.value = 18.8;
+        }
+
+        const pr = Math.min(window.devicePixelRatio || 1, 2);
+        uniforms.uPixelRatio.value = pr;
+        renderer.setPixelRatio(pr);
+        renderer.setSize(w, h);
+      }
+
+      updateCameraFraming();
+      window.addEventListener('resize', updateCameraFraming);
+
+      let elapsed = 0;
+      let lastTime = performance.now();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTime) * 0.001, 0.05);
+        lastTime = now;
+        elapsed += dt;
+
+        uniforms.uTime.value = elapsed;
+        if (uniforms.uRippleAge.value < 10.0) {
+          uniforms.uRippleAge.value += dt;
+        }
+
+        // Smooth touch flutter decay
+        uniforms.uTouchStrength.value = lerp(
+          uniforms.uTouchStrength.value,
+          touchStrengthTarget,
+          Math.min(dt * 10.0, 1.0)
+        );
+
+        // Smooth pinch zoom damping
+        currentZoom = lerp(currentZoom, targetZoom, Math.min(dt * 8.5, 1.0));
+        camera.position.set(0, 0.45, baseCameraZ * currentZoom);
+        camera.lookAt(0, 0.15, 0);
+
+        // Inertia + graceful return to slow auto-rotation
+        if (!isDragging) {
+          const damp = Math.pow(0.92, dt * 60);
+          velY *= damp;
+          velX *= damp;
+          rotY += velY;
+          targetRotX = clamp(targetRotX + velX, -0.78, 0.78);
+
+          autoSpinBlend = lerp(autoSpinBlend, 1.0, Math.min(dt * 0.9, 1.0));
+          rotY += 0.22 * dt * autoSpinBlend;
+
+          // Gently ease extreme pitch back toward a balanced viewing angle
+          targetRotX = lerp(targetRotX, 0.0, Math.min(dt * 0.18, 1.0));
+        }
+
+        rotX = lerp(rotX, targetRotX, Math.min(dt * 12.0, 1.0));
+
+        bouquetGroup.rotation.y = rotY;
+        bouquetGroup.rotation.x = rotX + Math.sin(elapsed * 0.22) * 0.04;
+        bouquetGroup.rotation.z = Math.cos(elapsed * 0.17) * 0.022;
+
+        renderer.render(scene, camera);
+      }
+
+      requestAnimationFrame(animate);
+
+      /* =========================================================================
+         12. SOFT AMBIENT FELT-PIANO & TOUCH HARMONIC CHIMES (WEB AUDIO API)
+         ========================================================================= */
+      const audioBtn = document.getElementById('audioToggle');
+      let audioCtx = null;
+      let masterGain = null;
+      let reverbNode = null;
+      let isPlaying = false;
+      let hasUnlockedAudio = false;
+      let schedulerTimer = null;
+      let stepIndex = 0;
+
+      const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+      const CHORDS = [
+        { bass: 50, pad: [62, 66, 69, 73], arp: [69, 73, 76, 78, 76, 73], chimes: [74, 76, 78, 81, 85] },
+        { bass: 47, pad: [59, 62, 66, 73], arp: [66, 69, 73, 74, 73, 69], chimes: [74, 78, 81, 83, 85] },
+        { bass: 43, pad: [55, 62, 66, 71], arp: [67, 71, 74, 78, 74, 71], chimes: [74, 78, 79, 83, 86] },
+        { bass: 45, pad: [57, 64, 66, 71], arp: [69, 71, 73, 76, 73, 71], chimes: [76, 78, 81, 83, 85] },
+        { bass: 42, pad: [54, 61, 64, 69], arp: [66, 69, 73, 76, 73, 69], chimes: [73, 76, 78, 81, 85] },
+        { bass: 47, pad: [59, 62, 66, 69], arp: [66, 71, 74, 78, 74, 71], chimes: [74, 78, 81, 83, 86] },
+        { bass: 43, pad: [55, 62, 67, 71], arp: [67, 71, 74, 76, 74, 71], chimes: [74, 76, 79, 83, 86] },
+        { bass: 45, pad: [57, 64, 69, 73], arp: [69, 73, 74, 73, 69, 64], chimes: [73, 76, 81, 85, 86] }
+      ];
+
+      function createWarmReverb(ctx, seconds = 3.2, decay = 2.4) {
+        const rate = ctx.sampleRate;
+        const length = Math.floor(rate * seconds);
+        const impulse = ctx.createBuffer(2, length, rate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = impulse.getChannelData(ch);
+          let lp = 0;
+          for (let i = 0; i < length; i++) {
+            const env = Math.pow(1 - i / length, decay);
+            const white = (Math.random() * 2 - 1) * env;
+            lp = lp * 0.72 + white * 0.28;
+            data[i] = lp;
+          }
+        }
+        const convolver = ctx.createConvolver();
+        convolver.buffer = impulse;
+        return convolver;
+      }
+
+      function initAudio() {
+        if (audioCtx) return;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+
+        audioCtx = new Ctx();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+
+        reverbNode = createWarmReverb(audioCtx, 3.4, 2.5);
+
+        const dryGain = audioCtx.createGain();
+        dryGain.gain.value = 0.62;
+        const wetGain = audioCtx.createGain();
+        wetGain.gain.value = 0.44;
+
+        masterGain.connect(dryGain);
+        masterGain.connect(reverbNode);
+        reverbNode.connect(wetGain);
+        dryGain.connect(audioCtx.destination);
+        wetGain.connect(audioCtx.destination);
+      }
+
+      function playFeltNote(midi, startTime, duration, velocity = 0.14) {
+        if (!audioCtx || !masterGain) return;
+        const freq = midiToFreq(midi);
+
+        const noteGain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1650, startTime);
+        filter.frequency.exponentialRampToValueAtTime(380, startTime + duration);
+
+        const osc1 = audioCtx.createOscillator();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(freq, startTime);
+
+        const osc2 = audioCtx.createOscillator();
+        osc2.type = 'triangle';
+        osc2.frequency.setValueAtTime(freq * 2, startTime);
+        osc2.detune.setValueAtTime(2.5, startTime);
+
+        const overtoneGain = audioCtx.createGain();
+        overtoneGain.gain.setValueAtTime(0.14, startTime);
+        overtoneGain.gain.exponentialRampToValueAtTime(0.001, startTime + duration * 0.55);
+
+        noteGain.gain.setValueAtTime(0.0001, startTime);
+        noteGain.gain.linearRampToValueAtTime(velocity, startTime + 0.025);
+        noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+        osc1.connect(filter);
+        osc2.connect(overtoneGain);
+        overtoneGain.connect(filter);
+        filter.connect(noteGain);
+        noteGain.connect(masterGain);
+
+        osc1.start(startTime);
+        osc2.start(startTime);
+        osc1.stop(startTime + duration + 0.05);
+        osc2.stop(startTime + duration + 0.05);
+      }
+
+      function playTouchChime() {
+        if (!isPlaying || !audioCtx || audioCtx.state !== 'running') return;
+        const activeChord = CHORDS[(Math.max(stepIndex - 1, 0)) % CHORDS.length];
+        const note = activeChord.chimes[Math.floor(Math.random() * activeChord.chimes.length)];
+        playFeltNote(note, audioCtx.currentTime + 0.01, 2.4, 0.075);
+      }
+
+      function playWarmPad(notes, startTime, duration) {
+        if (!audioCtx || !masterGain) return;
+        notes.forEach((midi, idx) => {
+          const osc = audioCtx.createOscillator();
+          osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(midiToFreq(midi), startTime);
+          osc.detune.setValueAtTime((idx - 1.5) * 4.5, startTime);
+
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(420, startTime);
+
+          const g = audioCtx.createGain();
+          g.gain.setValueAtTime(0.0001, startTime);
+          g.gain.linearRampToValueAtTime(0.024, startTime + duration * 0.36);
+          g.gain.linearRampToValueAtTime(0.016, startTime + duration * 0.72);
+          g.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.4);
+
+          osc.connect(filter);
+          filter.connect(g);
+          g.connect(masterGain);
+
+          osc.start(startTime);
+          osc.stop(startTime + duration + 0.5);
+        });
+      }
+
+      function scheduleBar() {
+        if (!isPlaying || !audioCtx) return;
+        const chord = CHORDS[stepIndex % CHORDS.length];
+        stepIndex++;
+
+        const now = audioCtx.currentTime + 0.06;
+        const beat = 0.88;
+        const barDur = beat * 6;
+
+        playWarmPad(chord.pad, now, barDur);
+        playFeltNote(chord.bass, now, barDur * 0.95, 0.13);
+
+        chord.arp.forEach((note, i) => {
+          const rubato = (Math.random() - 0.5) * 0.04;
+          const vel = (i === 0 ? 0.125 : 0.085 + Math.random() * 0.03);
+          playFeltNote(note, now + i * beat + rubato, beat * 3.4, vel);
+        });
+
+        if (Math.random() < 0.65) {
+          const highNote = chord.arp[3] + 12;
+          playFeltNote(highNote, now + beat * 3.5, beat * 3.8, 0.045);
+        }
+
+        schedulerTimer = setTimeout(scheduleBar, barDur * 1000);
+      }
+
+      function startMusic() {
+        initAudio();
+        if (!audioCtx) return;
+
+        audioCtx.resume().then(() => {
+          if (isPlaying) return;
+          isPlaying = true;
+          audioBtn.classList.add('is-playing');
+          const now = audioCtx.currentTime;
+          masterGain.gain.cancelScheduledValues(now);
+          masterGain.gain.setValueAtTime(Math.max(masterGain.gain.value, 0.0001), now);
+          masterGain.gain.exponentialRampToValueAtTime(0.55, now + 2.2);
+          scheduleBar();
+        }).catch(() => {});
+      }
+
+      function stopMusic() {
+        if (!isPlaying || !audioCtx) return;
+        isPlaying = false;
+        audioBtn.classList.remove('is-playing');
+        clearTimeout(schedulerTimer);
+        const now = audioCtx.currentTime;
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setValueAtTime(Math.max(masterGain.gain.value, 0.0001), now);
+        masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+      }
+
+      audioBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        hasUnlockedAudio = true;
+        if (isPlaying) {
+          stopMusic();
+        } else {
+          startMusic();
+        }
+      });
+
+      try {
+        initAudio();
+        if (audioCtx && audioCtx.state === 'running') {
+          hasUnlockedAudio = true;
+          startMusic();
+        }
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>
